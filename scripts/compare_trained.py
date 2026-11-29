@@ -18,6 +18,8 @@ effects and SEs clustered by episode, scripts/report.py's slope):
   welfare_all   condition all: the group's paired reward change, in SD units of the unsteered group sums
   fallbacks     parse fallbacks per turn of steered agents at |c| = max c, and of unsteered agents
   per_game      on_target and reward_one per game cell
+A source trait the sweep did not play (trained_games_9b: main_v2 has five of them at layer 16) takes its measures
+from --ref (same games, settings and seeds per run_id), marked source_from: ref in the JSON.
 Reads only the rows it needs (conditions none, one, half, all, all_random), so a large sweep fits in memory.
 """
 from __future__ import annotations
@@ -161,9 +163,14 @@ def main(argv=None):
     groups = sorted({r["group"] for r in rows})
     print(f"{a.csv}: {len(rows)} agent rows, {len(groups)} groups: {', '.join(groups)}")
     res = {"csv": a.csv, "suffix": a.suffix, "max_c": a.max_c, "groups": groups, "traits": {}}
+    played = {r["trait"] for r in rows if r["steered"] and r["condition"] in VECTOR}
+    missing = [t for t in src if t not in played]  # source traits this sweep left to --ref (trained_games_9b)
+    if missing and not a.ref:
+        ap.error(f"no source rows for {', '.join(missing)} in {a.csv}: pass --ref with them")
     for t in src:
-        res["traits"][t] = {"source": measures(rows, t, src, a.max_c),
-                            "trained": measures(rows, twins[t], src, a.max_c, own=t)}
+        res["traits"][t] = {"trained": measures(rows, twins[t], src, a.max_c, own=t)}
+        if t not in missing:
+            res["traits"][t]["source"] = measures(rows, t, src, a.max_c)
     if a.ref:
         ref = load_rows(a.ref, src, a.max_c)
         ref = [r for r in ref if r["group"] in groups]  # the games both sweeps played
@@ -171,7 +178,12 @@ def main(argv=None):
         res["ref"] = {"csv": a.ref, "groups": sorted({r["group"] for r in ref})}
         for t in src:
             res["traits"][t]["ref"] = measures(ref, t, src, a.max_c)
+            if t in missing:  # same games, settings and seeds per run_id: --ref's rows stand in for the source
+                res["traits"][t]["source"] = res["traits"][t]["ref"]
+                res["traits"][t]["source_from"] = "ref"
         del ref
+    if missing:
+        print(f"source from --ref for: {', '.join(missing)}")
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
 
