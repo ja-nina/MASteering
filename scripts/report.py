@@ -112,9 +112,11 @@ def load(path, exclude: bool = True) -> list:
             "obs": r.get("observation") or "text", "episode": int(r["episode"]), "agent": r["agent"],
             "trait": r.get("condition_trait") or None, "coef": num("condition_coefficient"),
             "via": r.get("condition_via") or None, "random": r.get("condition_random") == "True",
-            # a random direction at a fixed layer (all_random_L16, ...) rather than at the persona's own: its own
-            # setting, kept out of the random control the persona's vector is compared with
-            "random_fixed": r.get("condition_random") == "True" and r.get("condition_layer") not in (None, ""),
+            # a random direction at a fixed layer (all_random_L16, ...) rather than at the persona's own, or on one
+            # agent only (random_one, 2026-11-29): its own setting, kept out of the random control (all_random) the
+            # persona's vector is compared with
+            "random_fixed": r.get("condition_random") == "True" and (
+                r.get("condition_layer") not in (None, "") or r.get("condition") == "random_one"),
             "team_cond": r.get("condition_team") or None, "select": r.get("condition_select") or None,
             "steered": r.get("steered") == "True", "team": r.get("team") or None,
             "reward": num("reward"), "reward_from": r.get("reward_from") or None,
