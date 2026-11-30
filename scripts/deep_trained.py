@@ -22,7 +22,8 @@ Every number is a paired change against the unsteered episode with the same seed
 Pooling: mean per game cell (episodes are the unit), then the equal-weight mean over cells, SE = sqrt(sum se^2)/n.
 A source trait with under --min-cover of its twin's cells in this sweep takes its source rows from --ref (9B: five
 traits from main_v2 at layer 16, same seeds per run_id; paired against main_v2's own unsteered episodes).
-Also: the unsteered episodes of this sweep against --ref's with the same (group, observation, episode, agent).
+Also: the unsteered episodes of this sweep against --ref's with the same (group, observation, episode, agent), and,
+where random_one was played, the one-agent measures of each vector against its norm-matched random direction.
 """
 from __future__ import annotations
 
@@ -56,7 +57,7 @@ def load(path, mons, max_c, keep_trait=None):
     rows = []
     for r in R.read_csv(path):
         cond = r.get("condition") or "none"
-        if cond not in ("none", "one", "all"):
+        if cond not in ("none", "one", "all", "random_one"):
             continue
         if cond != "none":
             if r.get("condition_via") not in (None, "", "vector"):
@@ -107,8 +108,9 @@ def load(path, mons, max_c, keep_trait=None):
     return rows
 
 
-def episode_values(rows, vec_trait, ruler):
-    """{(cell, c): {measure: [per-episode values]}} for the vector vec_trait (rows of one sweep)."""
+def episode_values(rows, vec_trait, ruler, one="one"):
+    """{(cell, c): {measure: [per-episode values]}} for the vector vec_trait (rows of one sweep). one="random_one":
+    the one-agent measures of the norm-matched random direction of that vector instead (no all-steered measures)."""
     base = {}
     base_ep = {}
     for r in rows:
@@ -119,7 +121,7 @@ def episode_values(rows, vec_trait, ruler):
     out = defaultdict(lambda: defaultdict(list))
     eps = defaultdict(list)
     for r in rows:
-        if r["trait"] == vec_trait and r["condition"] in ("one", "all"):
+        if r["trait"] == vec_trait and r["condition"] in ((one, "all") if one == "one" else (one,)):
             eps[(r["condition"], r["cluster"])].append(r)
     gsum_sd = {}
     sums = defaultdict(list)
@@ -133,7 +135,7 @@ def episode_values(rows, vec_trait, ruler):
         r0 = rs[0]
         key = (r0["cell"], r0["coef"])
         o = out[key]
-        if cond == "one":
+        if cond == one:
             st = [r for r in rs if r["steered"]]
             if len(st) != 1:
                 continue
@@ -294,6 +296,33 @@ def main(argv=None):
             summary[f"{m}|{c:+g}"] = {"source": s, "trained": tr, "diff": pdiff(tr, s)}
             print(f"  c={c:+5g}  {f(s)} | {f(tr)} | {f(pdiff(tr, s))}")
     res["summary"] = summary
+
+    # 1b. one agent steered: the persona vector against its norm-matched random direction (random_one), when played
+    rnd1 = {(t, kind): episode_values(rows, twin[t] if kind == "trained" else t, t, one="random_one")
+            for t in src for kind in ("source", "trained")}
+    if a.ref and from_ref:
+        ref = [r for r in load(a.ref, src, a.max_c, keep_trait=lambda tr: tr in from_ref) if r["group"] in groups]
+        for t in from_ref:
+            rnd1[(t, "source")] = episode_values(ref, t, t, one="random_one")
+        del ref
+    rstats = {k: {kk: {m: ms(v.get(m, [])) for m in MEASURES} for kk, v in d.items()} for k, d in rnd1.items()}
+    if any(rstats.values()):
+        print("\n== one agent steered: persona vector | its random direction (random_one) | vector - random, per c")
+        r1 = {}
+        for kind in ("source", "trained"):
+            for m in ("reward", "win", "persona", "invalid", "others"):
+                print(f"\n{kind} {m}")
+                for c in cs_all:
+                    vs, rs = [], []
+                    for t in src:
+                        for (cell, cc), st in rstats[(t, kind)].items():
+                            if cc == c and (cell, cc) in cellstats[(t, kind)]:
+                                vs.append(cellstats[(t, kind)][(cell, cc)][m])
+                                rs.append(st[m])
+                    v, r = pool(vs), pool(rs)
+                    r1[f"{kind}|{m}|{c:+g}"] = {"vector": v, "random_one": r, "diff": pdiff(v, r)}
+                    print(f"  c={c:+5g}  {f(v)} | {f(r)} | {f(pdiff(v, r))}")
+        res["random_one"] = r1
 
     # 2. per trait, |c| pooled sign by sign
     print("\n== per trait: reward | win | welfare | fallback, source -> trained, at each c")
