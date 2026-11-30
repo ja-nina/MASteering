@@ -88,7 +88,8 @@ def load(path, max_c, groups=None, keep=None):
              "steered": r.get("steered") == "True",
              "reward": float(r["reward"]) if r.get("reward") not in (None, "") else None,
              "score": float(r["score"]) if r.get("score") not in (None, "") else None,
-             "num": float(r["act_numeric"]) if r.get("act_numeric") not in (None, "") else None}
+             "num": float(r["act_numeric"]) if r.get("act_numeric") not in (None, "") else None,
+             "role": r.get("role") or None, "team": r.get("team") or None, "lab": lab}
         x["m"] = {k: f(x, lab) for k, f in MEASURES[g].items()}
         rows.append(x)
     R.use_scores(rows)
