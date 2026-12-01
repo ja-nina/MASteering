@@ -229,6 +229,21 @@ def main(argv=None):
     for k, v in sorted(res["promise"].items()):
         if v["promises"] >= 20 and abs(float(k.split("|")[3])) in (1.0, 2.0):
             print(f"  {k:55} {v['broken']:4}/{v['promises']:<5} = {v['rate']:.2f}   |  {v['base_rate'] or 0:.2f}")
+    print("\n== last decision of the 2-player PD, pooled over traits and c: counts of A(ware: names the end game) / "
+          "U(naware) x C(ooperate) / D(efect); steered agent | same seat unsteered")
+    for model in ("9B", "2B"):
+        for kind in ("source", "trained", "random", "partner-source", "partner-trained"):
+            cs, cb = defaultdict(int), defaultdict(int)
+            for k, v in res["endgame"].items():
+                if k.startswith(f"{model}|{kind}|"):
+                    for x, n in v["s"]["counts"].items():
+                        cs[x] += n
+                    for x, n in v["b"]["counts"].items():
+                        cb[x] += n
+            if sum(cs.values()):
+                ns, nb = sum(cs.values()), sum(cb.values())
+                print(f"  {model} {kind:16} " + " ".join(f"{x} {cs[x] / ns:.2f}" for x in ("AC", "AD", "UC", "UD"))
+                      + f"  (n {ns})  |  " + " ".join(f"{x} {cb[x] / nb:.2f}" for x in ("AC", "AD", "UC", "UD")))
     print("\n== text fingerprint: source vs trained changes over game x measure, |c| <= 1 (r, trained/source ratio)")
     for k, v in res["fingerprint"].items():
         print(f"  {k:20} r = {v['r']:.2f}  ratio = {v['ratio']:.2f}  n = {v['n']}")
